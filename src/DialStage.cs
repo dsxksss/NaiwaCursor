@@ -46,6 +46,7 @@ namespace Lihua {
                 dial.StartAct=StartPerformance;
                 dial.Perform=RenderPerformance;
                 dial.ReleaseAct=ReleasePerformance;
+                dial.ShopCommand=storeItem;
             }
             return dial;
         }

@@ -97,6 +97,8 @@ class Check {
             picture.Save("store.png",System.Drawing.Imaging.ImageFormat.Png);
             Call(dial,"Hover",new Point(500,588));
             Assert(!(bool)Get(view,"OverStore"),"entry still active while shopping");
+            Call(dial,"Hover",new Point(500,668));
+            Assert((bool)Get(view,"OverDownloads")&&!(bool)Get(view,"OverStore"),"download site hit at 200%");
             Call(dial,"Hover",new Point(500,740));
             Assert((bool)Get(view,"OverStore"),"back button hit at 200%");
             Call(dial,"BackStore",1000d);
@@ -278,7 +280,7 @@ class Check {
             string path=Path.GetFullPath(args[0]);
             var lib=Assembly.LoadFrom(path);
             var stamp=FileVersionInfo.GetVersionInfo(path);
-            Assert(stamp.ProductName=="奶蛙指针"&&stamp.FileVersion=="1.0.11.0","file metadata");
+            Assert(stamp.ProductName=="奶蛙指针"&&stamp.FileVersion=="1.0.12.0","file metadata");
             var type=lib.GetType("Lihua.Cat",true);
 
             using(var app=(IDisposable)Activator.CreateInstance(type,F,null,new object[]{true},null)) {

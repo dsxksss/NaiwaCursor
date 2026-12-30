@@ -142,7 +142,7 @@ namespace Lihua {
                 if(!Native.UpdateLayeredWindow(Handle,IntPtr.Zero,ref topLeft,ref size,dc,ref zero,0,ref blend,2))
                     throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
             }finally{Native.SelectObject(dc,old);}
-            string description=storeAt>=0?"角色商店，奶蛙，内置，使用中，暂无其他角色，按 Esc 返回":
+            string description=storeAt>=0?"角色商店，奶蛙，内置，使用中，按 D 浏览下载站，按 Esc 返回":
                 colors==null?View.Description:colors.Caption+" "+colors.Value;
             if(AccessibleName!=description)AccessibleName=description;
         }
@@ -208,6 +208,7 @@ namespace Lihua {
             double x=(pt.X-surface.X)/scale,y=(pt.Y-surface.Y)/scale;
             if(storeAt>=0){
                 if(View.StoreHover(storeBack<0&&DialView.StoreHit(x,y,true)))wake();
+                if(View.DownloadsHover(storeBack<0&&DialView.DownloadsHit(x,y)))wake();
                 return;
             }
             if(!entered&&View.Hot<0&&x*x+y*y>168*168)return;
@@ -232,7 +233,7 @@ namespace Lihua {
         protected override void OnMouseLeave(EventArgs e){
             base.OnMouseLeave(e);
             if(!pressed)waiting=null;
-            if(View!=null&&View.StoreHover(false))wake();
+            if(View!=null&&(View.StoreHover(false)|View.DownloadsHover(false)))wake();
             if(storeAt>=0)return;
             if(colors!=null){if(!pressed){colors.Hover(-1,0,0,Now-colorStart);ColorChanged();}return;}
             // Capture release can send a leave before the next real move.
@@ -247,7 +248,7 @@ namespace Lihua {
             if(storeAt>=0){
                 if(e.Button==MouseButtons.Right){BackStore(Now);return;}
                 if(e.Button!=MouseButtons.Left||storeBack>=0)return;
-                Hover(e.Location);storePress=View.OverStore;
+                Hover(e.Location);storePress=View.OverStore;shopPress=View.OverDownloads;
                 pressed=true;Capture=true;return;
             }
             if(colors!=null){
@@ -275,7 +276,8 @@ namespace Lihua {
             }
             Hover(e.Location);
             if(storeAt>=0){
-                if(storePress&&View.OverStore)BackStore(Now);
+                if(shopPress&&View.OverDownloads)Dismiss(ShopCommand);
+                else if(storePress&&View.OverStore)BackStore(Now);
                 return;
             }
             if(storePress&&View.OverStore){OpenStore(Now);return;}
@@ -294,6 +296,7 @@ namespace Lihua {
             }
             Keys key=keyData&Keys.KeyCode;
             if(storeAt>=0){
+                if(key==Keys.D){Dismiss(ShopCommand);return true;}
                 if(key==Keys.Escape||key==Keys.Back||key==Keys.Enter||key==Keys.Space)BackStore(Now);
                 return true;
             }

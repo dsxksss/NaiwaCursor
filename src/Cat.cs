@@ -8,8 +8,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("奶蛙指针")]
 [assembly: AssemblyProduct("奶蛙指针")]
 [assembly: AssemblyDescription("奶蛙指针 · 桌面指针伴侣")]
-[assembly: AssemblyVersion("1.0.11.0")]
-[assembly: AssemblyFileVersion("1.0.11.0")]
+[assembly: AssemblyVersion("1.0.12.0")]
+[assembly: AssemblyFileVersion("1.0.12.0")]
 
 namespace Lihua {
     sealed partial class Cat : ApplicationContext {
@@ -115,6 +115,7 @@ namespace Lihua {
             clock=new FrameClock(layer.Handle);
             if(!probe)layer.OnMotion=Motion;
             SetPointerMode();RefreshMenu();
+            if(!probe)StartUpdates();
         }
         void ReadSettings(){
             try{
@@ -174,9 +175,7 @@ namespace Lihua {
             var items=menu.Items;
             pauseItem=Item(items,"暂时隐藏",delegate{Pause(!paused);});
             // The standard keyboard/high-contrast menu uses a native dialog.
-            storeItem=Item(items,"角色商店",delegate{
-                MessageBox.Show("奶蛙 · 内置 · 使用中\n\n暂无其他角色。","角色商店",MessageBoxButtons.OK,MessageBoxIcon.Information);
-            });
+            storeItem=Item(items,"角色商店",VisitStore);
             items.Add(new ToolStripSeparator());
             sizeMenu=Item(items,"大小",null);
             for(int i=0;i<sizes.Length;i++){
@@ -218,6 +217,7 @@ namespace Lihua {
             }
             items.Add(new ToolStripSeparator());
             autoStartItem=Item(items,"开机自启",ToggleStartup);
+            AddUpdateItems(items);
             items.Add(new ToolStripSeparator());
             exitItem=Item(items,"退出奶蛙指针",Quit);
             menu.Opening+=delegate{BeforeMenu();};
@@ -225,7 +225,7 @@ namespace Lihua {
         }
         void RefreshMenu(){
             pauseItem.Text=paused?"恢复跟随":"暂时隐藏";
-            tray.Text="奶蛙指针"+(paused?"（已隐藏）":"")+"\n左键显示或隐藏，右键设置";
+            RefreshUpdateStatus();
             sizeMenu.Text="大小    "+sizes[sizeIndex];
             foreach(ToolStripMenuItem i in sizeMenu.DropDownItems)i.Checked=((int)i.Tag==sizeIndex);
             speedMenu.Text="跟随速度    "+speedNames[speedIndex];
@@ -531,6 +531,7 @@ namespace Lihua {
             if(disposed)return;
             if(disposing){
                 disposed=closing=true;
+                StopUpdates();
                 if(dial!=null)dial.Dispose();
                 if(focus!=null)focus.Dispose();
                 pointers.Dispose();clock.Dispose();dot.Dispose();DisposeClickFeedback();

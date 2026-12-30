@@ -9,10 +9,12 @@ namespace Lihua {
     internal sealed partial class TrayDial {
         double storeAt=-1,storeBack=-1,storeLength,storeFrom;
         bool storePress;
+        internal System.Windows.Forms.ToolStripMenuItem ShopCommand;
+        bool shopPress;
 
         void ResetStore(){
             storeAt=storeBack=-1;
-            storePress=false;
+            storePress=shopPress=false;
         }
         internal void OpenStore(double now){
             if(storeAt>=0||colors!=null||View.Closing)return;
@@ -54,6 +56,15 @@ namespace Lihua {
     }
 
     internal sealed partial class DialView {
+        internal bool OverDownloads {get;private set;}
+        internal bool DownloadsHover(bool hot){
+            if(hot==OverDownloads)return false;
+            OverDownloads=hot;dirty=true;return true;
+        }
+        internal static bool DownloadsHit(double x,double y){
+            double dx=Math.Max(0,Math.Abs(x)-58),dy=y-84;
+            return dx*dx+dy*dy<=14*14;
+        }
         internal bool OverStore {get;private set;}
         internal bool StoreHover(bool hot){
             if(hot==OverStore)return false;
@@ -122,7 +133,11 @@ namespace Lihua {
             Symbol(g,9,green,-25,0,.60);
             Type(g,"使用中",label,green,9,0,52);
             g.Restore(badge);
-            Type(g,"暂无其他角色",small,Grey(84),0,82,145);
+            var shop=g.Save();g.TranslateTransform(0,84);
+            using(var shape=Pill(144,28))
+            using(var fill=new SolidBrush(OverDownloads?ink:sun))g.FillPath(fill,shape);
+            Type(g,"浏览下载站 ↗",label,OverDownloads?paper:ink,0,0,127);
+            g.Restore(shop);
             StoreButton(g,true,1);
             g.Restore(state);
         }

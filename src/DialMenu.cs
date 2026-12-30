@@ -126,9 +126,11 @@ namespace Lihua {
                     Acts("日常",4,5),Acts("情景",9,5)),
                 new DialEntry("开机","开机自启","",null,Switch("自启","开机自启",autoStartItem)){
                     LiveDetail=()=>autoStartItem.Checked?"登录后自动运行":"登录后不自动运行"},
-                new DialEntry("管理","管理",paused?"奶蛙已隐藏":"奶蛙指针",null,
+                new DialEntry(availableUpdate!=null?"有更新":"管理","管理",paused?"奶蛙已隐藏":"奶蛙指针 v"+InstalledVersion,null,
                     new DialEntry(paused?"恢复":"隐藏",pauseItem.Text,"左键托盘也可切换",pauseItem),
                     Switch("骨架","实时骨架",bonesItem),
+                    new DialEntry(availableUpdate==null?"检查更新":"立即更新",updateItem.Text,UpdateDetail(),updateItem),
+                    Switch("自动检查","自动检查更新",autoUpdateItem),
                     new DialEntry("退出","退出","关闭奶蛙指针",exitItem))
             };
         }
