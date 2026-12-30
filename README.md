@@ -1,10 +1,12 @@
-[![奶蛙指针 · 你一停，它就笑](docs/cover.png)](https://dsxksss.github.io/NaiwaCursor/)
+[![奶蛙指针 · 点击观看 43 秒介绍短片](docs/cover.png)](https://dsxksss.github.io/NaiwaCursor/#squad)
 
 # 奶蛙指针
 
 鼠标跑，奶蛙追。鼠标停，它可能笑倒在地，也可能委屈掉泪。滚一下滚轮，它还会翻个跟头。
 
-**[下载 Windows x64 单文件](https://github.com/dsxksss/NaiwaCursor/releases/download/v1.0.8/NaiwaCursor.exe)** · [网页试玩](https://dsxksss.github.io/NaiwaCursor/) · [看 30 秒短片《我给鼠标招了个陪玩》](https://dsxksss.github.io/NaiwaCursor/#squad) · [下载高清 MP4](https://github.com/dsxksss/NaiwaCursor/releases/download/v1.0.8/Naiwa-Intro.mp4)
+**[下载 Windows x64 单文件](https://github.com/dsxksss/NaiwaCursor/releases/download/v1.0.11/NaiwaCursor.exe)** · [看 43 秒介绍短片](https://dsxksss.github.io/NaiwaCursor/#squad) · [网页试玩](https://dsxksss.github.io/NaiwaCursor/) · [下载高清 MP4](https://github.com/dsxksss/NaiwaCursor/releases/download/v1.0.11/Naiwa-Intro.mp4)
+
+这次奶蛙学会了憋笑。点鼠标时，它会朝点击的位置拍一下。想看怎么调跟随速度、换指针颜色，或在圆盘里让它招手，可以从短片的第 26 秒看起。
 
 ## 开始使用
 
@@ -28,7 +30,7 @@
 
 输入或划选文字时，奶蛙会尝试走到旁边。能否识别选区取决于应用提供的光标和辅助功能信息。
 
-[分章节查看菜单操作](https://dsxksss.github.io/NaiwaCursor/#dial) · [版本说明与校验值](https://github.com/dsxksss/NaiwaCursor/releases/tag/v1.0.8)
+[分章节查看菜单操作](https://dsxksss.github.io/NaiwaCursor/#dial) · [版本说明与校验值](https://github.com/dsxksss/NaiwaCursor/releases/tag/v1.0.11)
 
 ## 本地构建与验证
 
@@ -41,7 +43,7 @@ powershell.exe -NoProfile -File .\tests\test.ps1
 
 程序生成于 `build\奶蛙指针.exe`。离屏测试会检查角色动作、圆盘菜单、商店进出和旧设置兼容性，并把菜单截图写到 `build\tests`。
 
-网页在 `docs/` 目录。可以直接打开 `docs/index.html`，或从该目录启动静态文件服务器。网页使用角色模型导出的透明动画图集，菜单展示采用程序离屏渲染，桌面程序实时计算角色动作。短片里的战绩是剧情示意。
+网页在 `docs/` 目录。可以直接打开 `docs/index.html`，或从该目录启动静态文件服务器。网页使用角色模型导出的透明动画图集，菜单展示采用程序离屏渲染，桌面程序实时计算角色动作。短片里的笑声是视频配音。
 
 ## 许可
 

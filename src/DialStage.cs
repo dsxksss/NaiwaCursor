@@ -50,16 +50,20 @@ namespace Lihua {
             return dial;
         }
         Naiwa stageNaiwa;
+        double stageDelay;
+        string pendingAct;
         double StartNaiwa(string key){
-            if(stageNaiwa==null)stageNaiwa=new Naiwa();
-            stageNaiwa.Reset(-.55);
-            stageNaiwa.Trigger(key);
+            if(stageNaiwa==null){
+                stageNaiwa=new Naiwa();
+                stageNaiwa.Reset(-.55);
+            }
+            stageDelay=stageNaiwa.PrepareStage()*1000;
+            pendingAct=key;
             switch(key){
-                case "laugh":return 17300;
-                case "sad":return 6710;
-                case "sleep":return 3490;
-                case "roll":return 1290;
-                default:return 1220;
+                case "laugh":return stageDelay+17350+Naiwa.LaughLead*1000;
+                case "sad":return stageDelay+6710;
+                case "roll":return stageDelay+1290;
+                default:return stageDelay+Naiwa.Duration(key)*1000+220;
             }
         }
         Bitmap RenderNaiwa(string key,double elapsed,float scale){
@@ -69,8 +73,13 @@ namespace Lihua {
             bool gesture=key!="laugh"&&key!="sad";
             Tile frame=null;
             do{
-                double d=Math.Min(.06,(elapsed-stageTime)*.001);
-                frame=stageNaiwa.Draw(h,0,0,d,-.55,0,0,gesture,false,"");
+                if(pendingAct!=null&&stageTime+.001>=stageDelay){
+                    stageNaiwa.Trigger(pendingAct);
+                    pendingAct=null;
+                }
+                double end=pendingAct!=null?Math.Min(elapsed,stageDelay):elapsed;
+                double d=Math.Min(.04,Math.Max(0,end-stageTime)*.001);
+                frame=stageNaiwa.Draw(h,0,0,d,-.55,0,0,gesture||pendingAct!=null,false,"");
                 stageTime+=d*1000;
             }while(elapsed-stageTime>.001);
             return frame.View;

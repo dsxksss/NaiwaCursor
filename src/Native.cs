@@ -24,6 +24,7 @@ namespace Lihua {
         [DllImport("shcore.dll")] internal static extern int GetDpiForMonitor(IntPtr monitor,int kind,out uint x,out uint y);
         [DllImport("user32.dll")] internal static extern bool RegisterRawInputDevices([In] MouseDevice[] devices,uint count,int size);
         [DllImport("user32.dll")] internal static extern uint GetRawInputData(IntPtr raw,uint mode,IntPtr buffer,ref uint size,uint header);
+        [DllImport("user32.dll")] internal static extern int GetMessagePos();
         [DllImport("user32.dll",CharSet=CharSet.Unicode)] internal static extern IntPtr FindWindow(string cls,string caption);
         [DllImport("user32.dll")] internal static extern bool PostMessage(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp);
         [DllImport("user32.dll")] internal static extern int GetWindowLong(IntPtr h,int index);

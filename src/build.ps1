@@ -12,7 +12,7 @@ if (-not (Test-Path -LiteralPath $csc)) { throw 'Requires the 64-bit .NET Framew
 $sources = foreach ($name in @(
     'Program','StartupShortcut','Focus','Native','Tile','ClickFeedback','PointerPalette',
     'Space','Follow','Pursuit','AimSpace','ReadingSpace','TextSelection','Gesture',
-    'Naiwa','NaiwaRaster','NaiwaModel','PointerMode','DialMenu','DialStage','DialGlyph',
+    'Naiwa','NaiwaRaster','NaiwaModel','Performance','Slap','PointerMode','DialMenu','DialStage','DialGlyph',
     'DialView','DialMotion','DialSwitch','SwitchTones','TrayDial','RoleStore','Cat'
 )) { Join-Path $PSScriptRoot ($name + '.cs') }
 

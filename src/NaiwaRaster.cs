@@ -114,7 +114,7 @@ namespace Lihua {
         }
         static readonly Vec gold=V(254,190,45),sun=V(255,235,93),ochre=V(192,101,26);
         static readonly Vec brown=V(48,31,22),tan=V(148,111,62),white=V(255,255,248);
-        enum Mat { Skin,Glove,Iris,Pupil,Shine,Lip,Cavity,Tooth,Tongue,Dark,Tear }
+        enum Mat { Skin,Glove,Iris,Pupil,Shine,Lip,Cavity,Tooth,Tongue,Dark,Tear,Crease }
         void Put(int i,Vec p,Vec normal,Mat mat,double mix=0,double patch=-10,double shade=1){
             Vec a=Project(p);
             Vec n=ax*normal.x+ay*normal.y+az*normal.z;
@@ -123,7 +123,8 @@ namespace Lihua {
             Vec c;
             switch(mat){
                 case Mat.Iris:
-                    c=Mix(V(55,84,32),V(174,216,83),light)+V(20,27,10)*rim;break;
+                    c=Mix(V(55,84,32),V(174,216,83),light)+V(20,27,10)*rim;
+                    c=Mix(c,V(50,39,26),squint);break;
                 case Mat.Pupil:c=Mix(V(8,6,9),V(24,20,23),light);break;
                 case Mat.Shine:c=white;break;
                 case Mat.Lip:c=V(59,25,12);break;
@@ -136,6 +137,7 @@ namespace Lihua {
                     c=Mix(c,white,Math.Pow(glint,9));
                     break;
                 case Mat.Dark:c=V(42,24,15);break;
+                case Mat.Crease:c=Mix(V(163,88,27),V(232,167,55),light);break;
                 default:
                     // The lowered head changes the lighting, never the coat palette.
                     double coatLight=light;

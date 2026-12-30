@@ -18,7 +18,6 @@ namespace Lihua {
         internal Func<string,double,float,Bitmap> Perform;
         internal Func<string,double> StartAct;
         internal Action ReleaseAct;
-        double lastActFrame;
         Tile surface;
         ColorBloom colors;
         double activeUntil;
@@ -151,11 +150,7 @@ namespace Lihua {
             double now=Now;
             if(View.Done(now)){Dismiss(pending);return false;}
             if(storeAt>=0&&storeBack<0&&now>storeAt+storeLength&&!View.NeedsDraw(now))return false;
-            if(storeAt<0&&colors==null&&!View.NeedsDraw(now)){
-                if(!View.AnimatingAct)return false;
-                if(now-lastActFrame<14)return true;
-            }
-            lastActFrame=now;
+            if(storeAt<0&&colors==null&&!View.AnimatingAct&&!View.NeedsDraw(now))return false;
             // FrameClock already follows this monitor. A second time gate
             // drops uneven numbers of v-blanks as hover motion settles.
             if(colors!=null&&!colors.Animate&&returnAt<0&&now>activeUntil)return false;

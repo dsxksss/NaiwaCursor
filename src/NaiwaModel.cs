@@ -22,7 +22,7 @@ namespace Lihua {
             return a+t*(da+t*(3*(b-a)-2*da-db+t*(2*(a-b)+da+db)));
         }
         Vec Skin(double y,double angle,double raise){
-            angle+=Ease(66,76,y)*(shakeHead*.54*Sin(time*16)+twist*.15*Sin(time*9))+bodyTurn*Ease(50,65,y);
+            angle+=Ease(66,76,y)*headTurn+bodyTurn*Ease(50,65,y);
             double u=Math.Max(0,Math.Min(75,y-25));int k=Math.Min(74,(int)u);
             double s=Sin(angle),c=Cos(angle);
             Vec p=Mix(rings[k].At(s,c),rings[k+1].At(s,c),u-k);
@@ -54,6 +54,16 @@ namespace Lihua {
                 Ring baseRing=new Ring{
                     c=V(sway*upper+hips*(1-upper),rise,advance),width=Curve(widths,j,t)*(1+.033*puff*waist),
                     z=V(0,-sn*depth,cs*depth)};
+                if(cheekAir>0&&y>=71&&y<99){
+                    // Inflate the face mesh itself. The eyes and lips sample
+                    // these same sections, so they stay on the raised cheeks.
+                    double d=(y-83.85)/4.02;
+                    double air=cheekAir*Math.Exp(-.5*d*d)*Window(y,71,76,95,99);
+                    baseRing.width+=3.56*air;
+                    double chin=cheekAir*Window(y,71,81.7,82,97);
+                    baseRing.c+=Z*(1.25*air+2.75*chin);
+                    baseRing.z+=V(0,-sn,cs)*(1.65*air+1.76*chin);
+                }
                 if(sad>0&&y>49){
                     // A single continuous shoulder-to-crown sweep. Its back
                     // edge follows one curve instead of stacked neck bulges.
@@ -83,11 +93,29 @@ namespace Lihua {
             for(int i=0;i<=32;i++){double a=Tau*i/32-PI;smallX[i]=Sin(a);smallZ[i]=Cos(a);}
             for(int i=0;i<=Sides;i++){double a=Tau*i/Sides-PI;arcX[i]=Sin(a);arcZ[i]=Cos(a);}
         }
+        // At close range a single strip between the last two rings makes
+        // the crown a cone. Follow the tangent of a rounded cap instead.
+        void Crown(ref int row,int n){
+            Ring baseRing=rings[74],tip=rings[75];
+            for(int part=1;part<5;part++){
+                double radius=1-part*.2,h=1-radius*radius;
+                Vec centre=Mix(baseRing.c,tip.c,h);
+                for(int j=0;j<=n;j++){
+                    Vec spoke=X*(baseRing.width*arcX[j])+baseRing.z*arcZ[j];
+                    Vec tangent=X*(baseRing.width*arcZ[j])-baseRing.z*arcX[j];
+                    Vec normal=tangent.Cross((tip.c-baseRing.c)*(2*radius)-spoke).Unit();
+                    Put(row*(n+1)+j,centre+spoke*radius,normal,Mat.Skin);
+                }
+                Strip(row-1,n);
+                row++;
+            }
+        }
         void Torso(){
             int n=segments==8?32:48;
             int row=0;
             for(int k=0;k<=75;k++){
                 if(k>5&&k<53&&(k&1)==0&&sad<=0)continue;
+                if(k==75&&logical>268&&sad==0)Crown(ref row,n);
                 var r=rings[k];double y=k+25;
                 Ring lo=rings[Math.Max(0,k-1)],hi=rings[Math.Min(75,k+1)];
                 double v=(y-54+sad*2.65)/(y<54?14.6:17.25-sad*2.2);
@@ -109,8 +137,20 @@ namespace Lihua {
                         ao-=.10*Ease(.50,.78,Math.Abs(s))*Ease(77,65,y)*Ease(38,52,y);
                     }
                     if(y>78&&c>0)ao-=.09*Sat(1-Math.Abs(y-91)*.12)*Sat(1-Math.Abs(Math.Abs(s)-.59)*2);
+                    if(cheekAir>0&&y>65&&c>0)
+                        ao-=.19*cheekAir*c*Window(y,66,74,76,81);
                     int index=row*(n+1)+j;
                     Put(index,p,normal,Mat.Skin,0,mask,ao);
+                    if(cheekAir>0&&y>77&&y<95&&c>-.25){
+                        // Warm the tops of the cheeks in local coordinates.
+                        // Preserve the light and shade across each side.
+                        double x=(Math.Abs(Tau*j/n-PI)-.89)/.50;
+                        double dy=(y-86.6)/3.18;
+                        float blush=(float)(cheekAir*Math.Exp(-x*x-dy*dy));
+                        grid[index].r+=(255-grid[index].r)*blush*.68f;
+                        grid[index].g*=1-.51f*blush;
+                        grid[index].b+=(77-grid[index].b)*blush*.84f;
+                    }
                     if(sad>.40&&y>=69&&.444*s+.896*c>-.12){
                         // Project the supplied expression onto the moving face
                         // in head coordinates. Yaw, pitch and camera scale are
@@ -173,31 +213,50 @@ namespace Lihua {
         }
         void Eyes(){
             for(int side=-1;side<=1;side+=2){
-                double a=side*.675;
-                double turn=bodyTurn+shakeHead*.54*Sin(time*16)+twist*.15*Sin(time*9);
+                double a=side*(.675-.047*squint);
+                double turn=bodyTurn+headTurn;
                 Vec look=(rings[66].z.Unit()*Cos(turn)+X*(Sin(turn)+.31*side)+Y*.08).Unit();
                 Vec u=Y.Cross(look).Unit(),v=look.Cross(u);
                 // Sloping lids cover the top of a downcast eye. A blink
                 // follows this same angle instead of becoming a happy arc.
                 u=(u-v*(side*.29*sad)).Unit();
                 v=look.Cross(u);
-                double open=(1-lids)*(1-Ease(.18,.53,sad));
+                double open=(1-lids)*(1-Ease(.18,.53,sad))*(1-Ease(.52,.91,squint));
                 if(open>.085){
-                    Vec p=Skin(91.15+.55*sad,a,.06)-v*(.62*sad);
-                    double r=3.16*(1+.04*joy-.035*sad);
+                    // Tuck the coloured iris below the curved upper lid
+                    // instead of leaving a green stripe during a blink.
+                    double cover=(1-Ease(.10,.59,open))*(1-sad);
+                    Vec p=Skin(91.15+.55*sad+.34*squint+.79*cover,a,.06)-v*(.62*sad);
+                    double r=3.16*(1+.04*joy-.035*sad)*(1-.86*cover);
                     double aperture=open*(1-.37*sad);
                     Oval(p,u*r,v*(r*aperture),look*(1.64*open),Mat.Iris,0,16);
                     p+=look*(1.37*open)-X*(side*.27)-v*(.12+.26*sad);
-                    Oval(p,u*(r*(.65+.14*sad)),v*(r*(.72+.08*sad)*aperture),look*(.93*open),Mat.Pupil,0,16);
-                    if(open>.35&&sad<.6)Blob(p+look*(.87*open)+u*(-.66)+v*(.85*open),.42,.46,.37,Mat.Shine,0,8);
+                    Oval(p,u*(r*(.65+.14*sad+.21*squint)),v*(r*(.72+.08*sad+.13*squint)*aperture),look*(.93*open),Mat.Pupil,0,16);
+                    if(open>.35&&sad<.6){
+                        double glint=Ease(.35,.62,open);
+                        Blob(p+look*(.87*open)+u*(-.66)+v*(.85*open),.42*glint,.46*glint,.37*glint,Mat.Shine,0,8);
+                    }
                 }
                 if(open<.7&&sad<.56){
                     for(int j=0;j<=8;j++){
                         double t=j*.25-1;
                         double y=Mix(90.9+(1-t*t)*1.51,90.27-.86*t*side+.52*t*t,sad);
-                        Node(j,Skin(y,a+.32*t,.47),.16+(.77-.4*open)*Math.Sqrt(1-t*t)*(1-Ease(.4,.56,sad)));
+                        // The lower lid pushes into the aperture, leaving
+                        // a small dark crescent at the centre of each eye.
+                        double centre=Math.Max(0,1-3.4*t*t);
+                        y=Mix(y,90.97+.81*(1-t*t)-.18*t*side-.23*centre,squint);
+                        double edge=.16+(.77-.4*open)*Math.Sqrt(1-t*t)*(1-Ease(.4,.56,sad));
+                        Node(j,Skin(y,a+(.32-.025*squint)*t,.47),Mix(edge,.1+.61*(1-t*t)+.29*centre,squint));
                     }
                     Tube(9,Mat.Dark,8);
+                    if(squint>.55&&logical>160){
+                        for(int j=0;j<=8;j++){
+                            double t=.25*j-1;
+                            Node(j,Skin(90.24+.26*t*t-.12*t*side,a+.218*t,.11),
+                                 .16*Ease(.55,.95,squint)*(1-.95*t*t));
+                        }
+                        Tube(9,Mat.Crease,8);
+                    }
                 }
             }
         }
@@ -264,10 +323,15 @@ namespace Lihua {
         double Lips(double t,double f){
             double arch=Math.Sqrt(Math.Max(0,1-t*t));
             double top=85.6+.85*t*t+mouth*(2.72-3.17*t*t)+sad*(.42-2.12*t*t+.15*t)-curlRoll*.84*t*t;
-            return top-arch*(.99+.53*sad+mouth*(13.2-2.25*t*t))*f*(1-Ease(.3,.55,sad));
+            top=Mix(top,83.4+arch*3.7,waking);
+            double lip=top-arch*(.99+.53*sad+mouth*(13.2-2.25*t*t))*f*(1-Ease(.3,.55,sad));
+            // A flattened, taut upper lip with tucked corners. Never expose
+            // the teeth before the seal breaks.
+            double line=Mix(1.08,.49,Ease(80,260,logical));
+            return Mix(lip,87.43-.39*t*t-1.23*t*t*t*t-arch*line*f,lipSeal);
         }
         Vec Lip(double t,double v,double dist){
-            return Skin(Lips(t,v),t*(.52+.248*mouth-.055*sad-.32*curlRoll),dist);
+            return Skin(Lips(t,v),t*(.52+.248*mouth-.055*sad-.32*curlRoll-.36*waking-.037*lipSeal),dist);
         }
         void Smile(){
             const int n=24;
@@ -279,7 +343,7 @@ namespace Lihua {
                 }
                 if(i>0)Strip(i-1,n);
             }
-            if(mouth<.12)return;
+            if(mouth<.12||waking>.2)return;
             double show=Ease(.12,.52,mouth);
             for(int i=0;i<=4;i++){
                 double a=i*.25;
@@ -305,19 +369,37 @@ namespace Lihua {
         readonly Vec[] palm=new Vec[2],elbow=new Vec[2],heel=new Vec[2],knee=new Vec[2];
         readonly double[] armUp=new double[2];
         Vec Shoulder(int s){
-            Vec basePoint=Skin(65,s*1.32,-2.5);
+            Vec basePoint=Skin(65+4.8*overhead[s<0?0:1]+1.48*cheekAir,s*1.32,-2.5);
             return Mix(basePoint,V(s*18.1,68-squat,s>0?.8:4.8),sad);
         }
         readonly Vec[] hip=new Vec[2],sole=new Vec[2],toe=new Vec[2],outer=new Vec[2];
+        // Keep the last kick phase while blending out of a laugh.
+        double KickPhase(int i){
+            double t=laughTime-13.14;
+            return 10.55*t+.46*Sin(5.85*t)+(i==1?PI-.32:0);
+        }
+        Vec KickKnee(int i,Vec ankle){
+            // Two fixed links keep the folded shin from telescoping into the
+            // thigh. The pole aims forward and slightly out from each hip.
+            const double length=17;
+            Vec line=ankle-hip[i],dir=line.Unit(),guide=V(i==0?-.23:.23,0,1);
+            Vec outward=(guide-dir*guide.Dot(dir)).Unit();
+            return Mix(hip[i],ankle,.5)+outward*Math.Sqrt(Math.Max(0,length*length-line.Dot(line)*.25));
+        }
         void Footfall(int i,int s){
             // t=0 heel strike, t=ground toe-off, t=2 next heel strike.
             // A cubic return keeps forward velocity continuous across both.
             double t=(phase/PI+i)%2,q=Sat((t-ground)/(2-ground));
             double curl=Ease(.18,1,down),gait=walk*(1-Ease(0,.55,down));
-            double slide=stride*(.5*ground-t+2*Ease(0,1,q));
+            // Brake the ankle sooner on takeoff and bring it back over
+            // the heel before contact. Position and velocity match at both ends.
+            double arc=q*(1-q);
+            double swing=Ease(0,1,q)+(1.2+1.8*run+1.5*Ease(46,81,stride))*arc*arc*(1-2*q);
+            double slide=stride*(.5*ground-t+2*swing);
             double flex=Sin(PI*q);
-            double high=flex*flex*(5.25+run*4.85)*(1.03+.23*Cos(PI*q));
-            double pitch=flex*(-.49*Cos(PI*q)-.066)*(1+run*.39)*gait;
+            double lift=Mix(.55,1,Ease(7,19,stride));
+            double high=flex*flex*(4.9+run*4.15)*(1+.24*Cos(PI*q))*lift;
+            double pitch=flex*flex*(-.56*Cos(PI*q)-.057)*(1+run*.31)*gait*lift;
             // Narrow stance while striding, with just enough toe-out to
             // distinguish the near foot from the far foot on a small cursor.
             double width=10.6-gait*(3.7+.65*run)+.125*(squat-1.4)*(1-gait);
@@ -333,7 +415,12 @@ namespace Lihua {
                 width+=2.25*Math.Abs(lateral);
             }
             double crossStep=Math.Max(-width*.76,Math.Min(width*.76,lateral*slide*gait));
-            Vec ankle=V(s*width+crossStep,4.06+high*gait+Math.Max(0,-f.y)*8.2,slide*gait*forwardStep);
+            // A short closing step releases the planted foot on a sudden
+            // stop. Avoid sliding both feet flat along the floor.
+            double settle=Window(stopAge,.005,.065,.07,.155)*(1-flex)*gait;
+            double height=4.06+high*gait+Math.Max(0,-f.y)*8.2
+                +settle*Math.Min(3.7,Math.Abs(slide)*.38);
+            Vec ankle=V(s*width+crossStep,height,slide*gait*forwardStep);
             hip[i]=V(s*8.4+hips,34.5-squat,-s*bodyTurn*10);
             // Two equal links bend forward in the sagittal plane. Softly
             // limit the knee instead of folding the shin through the thigh.
@@ -342,16 +429,19 @@ namespace Lihua {
             double bendKnee=Math.Sqrt(Math.Max(1.4,249-link.Dot(link)*.25));
             bendKnee=Mix(3.45+squat*.58,Math.Min(13,bendKnee),.19+.81*gait);
             Vec joint=Mix(hip[i],ankle,.505)+axis*bendKnee;
+            PivotStep(i,s,ref ankle,ref joint,ref f);
+            StepIntoTap(s,ref ankle,ref joint);
             if(curl>0){
-                double beat=.5+.5*Sin(time*10.9);
-                double lag=.5+.5*Sin(time*10.9-.86);
-                // Roll the lower leg onto its outer edge. The upper foot
-                // cycles forward with the bent knee, toes following the ankle.
-                Vec flat=s>0?V(30.4,9.5+2*lag,9.7):V(-9-7*lag,5.2+8*beat,6+7*lag);
-                Vec bent=s>0?V(21,20,13.8):V(-10-6*beat,21,16.4+5*lag);
+                // Alternate kicks. The knee starts the tuck; the ankle comes
+                // through a little later, followed by the flex of the toes.
+                double cycle=KickPhase(i);
+                double draw=.5+.5*Sin(cycle);
+                double lag=.5+.5*Sin(cycle-.76);
+                double tip=.5+.5*Sin(cycle-1.22);
+                Vec flat=s>0?V(29.6-9*draw,7+8*lag,8.5+5*draw):V(-9-8*draw,4+9*lag,6+5*draw);
                 ankle=Mix(ankle,flat,curl);
-                joint=Mix(joint,bent,curl);
-                f=Mix(f,s>0?V(-.50,-.37-.15*beat,.81):V(-.70-.18*beat,-.68+.50*lag,.50),curl).Unit();
+                joint=Mix(joint,KickKnee(i,flat),curl);
+                f=Mix(f,s>0?V(-.50-.22*tip,-.6+.44*tip,.81):V(-.70-.18*tip,-.68+.50*tip,.50),curl).Unit();
             }
             if(curlRoll>0){
                 double tuck=1-Cos(rollAngle);
@@ -407,39 +497,63 @@ namespace Lihua {
                 Vec hug=HandContact(i,s,height,s*sweep);
                 double swing=s*armSwing,drive=run*walk;
                 Vec rest=sh+V(s*(10.9+1.5*drive),-29+4*drive+3.5*swing*swing,4.5+swing*(12+5*drive)+6*drive);
+                // The hands trail the hips. Open the arms as the turn
+                // accelerates, then let the forearms swing past the torso.
+                double drift=weightShift-rock;
+                rest+=V(4*drift+s*(13*pivot+3*shakeHead),12*pivot+4*shakeHead+2.4*s*weightShift,
+                    s*(10*pivot-7*coil-9*brake+6*weightShift)+6*shakeHead-3*drawBack);
                 Vec at=Mix(rest,hug,hold)+V(s*5,0,7)*Sin(PI*hold);
                 Vec mid=Mix(sh+V(s*10,-14.6,1.6+swing*(6+2*run)-3*drive),
                             V(s*24.35,53.5-squat+hand*.63,16.6+4*puff),hold);
+                mid+=V(1.8*drift+s*4*pivot,4.4*pivot+2*shakeHead,s*(4*pivot-4*coil-5*brake+2.8*weightShift));
                 // Bring the supporting arm around the flank before rolling
                 // onto it, with the elbow below the palm on the body.
                 mid=Mix(mid,Skin(48+hand*.45,s*(s>0?.80:.91),6.4),down*hold);
                 Vec crown=rings[75].c+V(s*(6.8+6*stretch),1.75+2.1*stretch,3);
                 at=Mix(at,crown,top)+V(s*7,0,12)*Sin(PI*top);
                 mid=Mix(mid,sh+V(s*11,18,9+Sin(bend)*16),top)+V(s*6,0,5)*Sin(PI*top);
+                if(overhead[i]>.0001)RaiseArm(s,overhead[i],sh,ref at,ref mid);
                 if(wave[i]>0){
-                    double amount=wave[i],a=s*(23+6*Sin(time*14+s*.44));
-                    at=Mix(at,sh+V(a,20+2.5*Cos(time*14),6),amount);
-                    mid=Mix(mid,sh+V(s*16,0,3),amount);
+                    // Swing each segment on its own arc. Interpolating the
+                    // end points directly collapses the wrist into the elbow
+                    // halfway through a lift.
+                    double q=wave[i],arc=waveArc[i],lead=Sin(PI*q);
+                    double upper=Mix(-.97,.46+.066*arc,q-.015*lead);
+                    double lower=Mix(-1.51,1.47-.47*arc,q+.16*lead);
+                    Vec arm=V(s*17*Cos(upper),17*Sin(upper),1.6+2.9*q);
+                    double turn=.63*lead,side=15*Cos(lower),forward=2.9+2*q;
+                    Vec fore=V(s*(side*Cos(turn)-forward*Sin(turn)),15*Sin(lower),
+                               side*Sin(turn)+forward*Cos(turn));
+                    Vec bias=mid-sh-V(s*17*Cos(-.97),17*Sin(-.97),1.6);
+                    Vec wrist=at-mid-V(s*15*Cos(-1.51),15*Sin(-1.51),2.9);
+                    mid=sh+arm+bias*(1-q);
+                    at=mid+fore+wrist*(1-q);
                 }
                 if(stretchOut>0){
-                    at=Mix(at,sh+V(s*29,3+2*Sin(time*8),5),stretchOut);
-                    mid=Mix(mid,sh+V(s*16,-2,4),stretchOut);
+                    double q=stretchOut;
+                    double open=Mix(-1.23,.17,q);
+                    at=Mix(at,sh+V(s*31*Cos(open),31*Sin(open),5+8*Sin(PI*q)),q);
+                    mid=Mix(mid,sh+V(s*16*Cos(open-.18),16*Sin(open-.18),4),q);
                 }
                 if(pointing>0&&i==0){
-                    at=Mix(at,V(-12,69-squat,34-3*Cos(time*14)),pointing);
-                    mid=Mix(mid,sh+V(-7,-6,18),pointing);
+                    at=Mix(at,V(-14,69-squat-3.6*press,28+6*press),pointing)+V(-5,0,4)*Sin(PI*pointing);
+                    mid=Mix(mid,sh+V(-6,-9+3*press,15+2*press),pointing);
                 }
                 if(waiting>0&&i==1){
-                    at=Mix(at,Skin(71+1.6*Sin(time*6),.32,4),waiting);
-                    mid=Mix(mid,sh+V(6,-12,14),waiting);
+                    at=Mix(at,Skin(84+1.25*scan,1.25+.095*scan,3.7),waiting)+V(7,1,11)*Sin(PI*waiting);
+                    mid=Mix(mid,sh+V(12,4+1.7*scan,10),waiting)+V(4,0,2)*Sin(PI*waiting);
                 }
                 double tap=typing*(1-reach);
-                at=Mix(at,V(s*10,54-squat+3.24*s*Sin(time*22),34),tap);
-                mid=Mix(mid,sh+V(s*7,-14,15),tap);
+                double hit=keyStroke[i];
+                at=Mix(at,V(s*(13.4-hit),59-squat-6.4*hit,35+hit),tap)+V(s*5,0,5)*Sin(PI*tap);
+                mid=Mix(mid,sh+V(s*6,-12-1.75*hit,15),tap);
                 if(reach>0){
-                    Vec goal=V(s*10,66-squat+1.5*s*Sin(phase),34);
-                    at=Mix(at,goal,reach);mid=Mix(mid,sh+V(s*6,-8,18),reach);
+                    double strideBeat=s*walk*Sin(phase-.38);
+                    Vec goal=V(s*12+hips,63-squat+1.15*strideBeat+2*dragDrive,32+3*dragDrive-.85*strideBeat);
+                    at=Mix(at,goal,reach)+V(5*s,0,5)*Sin(PI*reach);
+                    mid=Mix(mid,sh+V(s*6,-10+2*dragDrive+1.9*strideBeat,16+dragDrive),reach);
                 }
+                GuideElbow(s,Math.Max(Math.Max(reach,tap),i==0?pointing:waiting),i==1?waiting:0,sh,ref at,ref mid);
                 if(sad>0){
                     at=Mix(at,V(s*25.05+.2,31.6-squat+.42*sigh+2*swing*swing,(s>0?6.9:4.1)+sigh+6.4*swing),sad);
                     mid=Mix(mid,V(s*26.1,50-squat,(s>0?6:4)+2.5*swing),sad);
@@ -450,6 +564,7 @@ namespace Lihua {
                     mid=Mix(mid,V(s*25,49-squat,14),curlRoll);
                     at=Mix(at,V(s*19,32.7-squat+1.6*(1-Cos(rollAngle)),21),curlRoll);
                 }
+                StrikeArm(s,sh,ref at,ref mid);
                 palm[i]=Outside(at,2.73);elbow[i]=Outside(mid,5.45);
             }
         }
@@ -512,11 +627,31 @@ namespace Lihua {
                 }
             }
             Tube(sad>0?19:10,Mat.Glove,segments*2);
-            double top=armUp[i],resting=hold*(1-reach)*(1-wave[i]);
+            double top=Math.Max(armUp[i],Ease(.69,1,overhead[i])),resting=hold*(1-reach)*(1-wave[i]);
             Vec across=Mix(dir,fingerAxis[i],resting*(1-top)).Unit();
             across=Mix(across,V(-s,-.21,-.5).Unit(),top).Unit();
-            Vec up=Mix(Z,Y,Math.Max(reach,Math.Max(typing,pointing)));
+            Vec up=Mix(Z,Y,Math.Max(reach,i==0?pointing:0));
             up=Mix(Mix(up,handRise[i],resting),V(0,.18,1),top);
+            double keys=typing*(1-sad)*(1-reach)*(1-curlRoll);
+            if(keys>.0001){
+                // Pronate each wrist. The fingers fan across the keys,
+                // with the tips just below the palm on the downstroke.
+                across=Mix(across,V(-s*.23,-.38-.49*keyStroke[i],1).Unit(),keys).Unit();
+                up=Mix(up,V(-s,.08,-.13),keys);
+            }
+            if(wave[i]>0){
+                // Rotate the palm outwards near the crest. Keep the thumb
+                // toward the face and the fingers fanned in the image plane.
+                double open=Ease(.63,.96,wave[i])*(1-reach)*(1-curlRoll)*(1-sad);
+                across=Mix(across,V(s*(.075+.65*waveArc[i]),1,.08).Unit(),open).Unit();
+                up=Mix(up,V(-s,0,.03),open);
+            }
+            if(s==striking){
+                // Present the palm to the screen on contact.
+                double open=Ease(.3,.96,slapForce);
+                across=Mix(across,V(s*.56,.82,0),open).Unit();
+                up=Mix(up,V(-s*.82,.56,.40),open).Unit();
+            }
             Vec outwards=across.Cross(up);
             if(outwards.Dot(outwards)<.055)outwards=across.Cross(Math.Abs(across.x)<.8?X:Y);
             outwards=outwards.Unit();up=outwards.Cross(across);
@@ -615,18 +750,24 @@ namespace Lihua {
                     LegPath(i);floor=Math.Min(floor,LimbFloor(vertical));
                     floor=Math.Min(floor,Foot(i,vertical,false));
                 }
-                // The supporting foot relaxes onto the floor as weight
-                // transfers to the outer arm. Keep the other foot free to kick.
-                double gap=Foot(1,vertical,false)-floor;
-                double plant=Math.Min(4.5,gap)*Ease(.78,1,down);
-                heel[1]-=vertical*plant;
-                knee[1]-=vertical*(plant*.38);
+                // Load the outside foot only at extension. The arm and hip
+                // carry the weight as this foot lifts into its next kick.
+                if(down>.78){
+                    double gap=Foot(1,vertical,false)-floor;
+                    double plant=Math.Min(4.5,gap)*Ease(.78,1,down)*Ease(.08,.94,-Sin(KickPhase(1)));
+                    if(plant>0){
+                        Vec before=KickKnee(1,heel[1]);
+                        heel[1]-=vertical*plant;
+                        knee[1]+=KickKnee(1,heel[1])-before;
+                    }
+                }
             }else floor=-50;
             // Preserve the airborne interval of a run rather than pulling
             // the entire body down whenever both feet are in the air.
             floor=Mix(Math.Min(-50,floor),floor,Ease(0,.12,Math.Max(down,curlRoll)));
             floor-=curlRoll*(3.4*sp*sp+1.45*(1-cp));
             Begin(h,dx,dy,angle,bank,-floor,-.40*down);
+            LocatePalm();
             Torso();
             for(int i=0;i<2;i++){Leg(i);Arm(i);}
             if(sad<.55){Smile();Eyes();}

@@ -41,7 +41,7 @@
         if (cache.get(id) === item) cache.delete(id);
         reject(new Error("Cannot load " + id + ".webp"));
       };
-      image.src = new URL(id + ".webp", base).href;
+      image.src = new URL(id + ".webp?v=1.0.11", base).href;
     });
     cache.set(id, item);
     if (cache.size > limit) cache.delete(cache.keys().next().value);

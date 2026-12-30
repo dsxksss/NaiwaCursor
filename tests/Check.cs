@@ -152,6 +152,125 @@ class Check {
             if(Directory.Exists(root))Directory.Delete(root);
         }
     }
+    static void CheckMotion(object app,Assembly lib){
+        using(var rig=(IDisposable)Activator.CreateInstance(lib.GetType("Lihua.Naiwa",true),true)){
+            Action frame=delegate{
+                Call(rig,"Draw",72,0d,0d,1d/60,-.55,0d,0d,true,false,"");
+                tests++;
+            };
+            Func<string,double> value=k=>(double)Get(rig,k);
+            Call(rig,"Reset",-.55);
+            for(int i=0;i<180;i++){
+                if(i<116&&i%5==0)Call(rig,"Scroll",i<74?120d:-120d);
+                frame();
+                if(i>=23&&i<148)
+                    Assert(value("curlRoll")>.99&&value("rollLanding")==0,"untucked between rolls");
+            }
+            Assert((string)Get(rig,"Name")=="idle"&&value("curlRoll")==0,"roll did not finish");
+            Call(rig,"Trigger","spin");
+            double[] high={0,0};
+            for(int i=0;i<90;i++){
+                frame();
+                var heel=(Array)Get(rig,"heel");
+                for(int j=0;j<2;j++)high[j]=Math.Max(high[j],(double)Get(heel.GetValue(j),"y"));
+            }
+            Assert(Math.Min(high[0],high[1])>8&&value("spinYaw")==0,"spin footwork");
+            Call(rig,"Trigger","sleep");
+            for(int i=0;i<105;i++)frame();
+            Assert(value("doze")>.95&&value("lids")>.95,"eyes open during sleep");
+            Call(rig,"Trigger","wake");
+            for(int i=0;i<120;i++){
+                frame();
+                if(i<53)Assert(value("lids")>.9,"wink in yawn");
+            }
+            Assert(value("doze")<.01&&value("waking")<.01,"wake did not finish");
+            Call(rig,"Hover","link");
+            for(int i=0;i<24;i++)frame();
+            Assert(value("pointing")>.9,"missing link gesture");
+            Call(rig,"Hover","");
+            for(int i=0;i<14;i++)frame();
+            Assert(value("pointing")<.04,"lingering link gesture");
+            Call(rig,"Trigger","link");Call(rig,"Hover","");
+            for(int i=0;i<24;i++)frame();
+            Assert(value("pointing")>.9,"manual gesture cancelled by hover change");
+            // A nearly coincident wrist and elbow makes the forearm
+            // disappear even if the start and end poses both look fine.
+            foreach(string key in new[]{"stretch","load","type","link","drag"}){
+                Call(rig,"Reset",-.46);
+                if(key!="drag")Call(rig,"Trigger",key);
+                for(int k=0;k<132;k++){
+                    bool drag=key=="drag"&&k<90;
+                    Call(rig,"Draw",72,0d,0d,1d/60,-.46,drag?.90:0d,0d,true,drag,"");
+                    tests++;
+                    for(int j=0;j<2;j++){
+                        object p=((Array)Get(rig,"palm")).GetValue(j),e=((Array)Get(rig,"elbow")).GetValue(j);
+                        double dx=(double)Get(p,"x")-(double)Get(e,"x");
+                        double dy=(double)Get(p,"y")-(double)Get(e,"y");
+                        double dz=(double)Get(p,"z")-(double)Get(e,"z");
+                        double length=Math.Sqrt(dx*dx+dy*dy+dz*dz);
+                        Assert(length>10&&length<19,"forearm length "+key+" frame "+k);
+                    }
+                }
+            }
+        }
+        Call(app,"StartPerformance","roll");
+        Call(app,"RenderPerformance","roll",470d,1f);
+        var actor=Get(app,"stageNaiwa");
+        double span=(double)Call(app,"StartPerformance","stretch");
+        Call(app,"RenderPerformance","stretch",5d,1f);
+        Assert(Get(app,"stageNaiwa")==actor&&(double)Get(actor,"curlRoll")>.99,"stage reset on switch");
+        Call(app,"RenderPerformance","stretch",span-1200,1f);
+        Assert((double)Get(actor,"stretch")>.9,"stage missed queued action");
+        Call(app,"ReleasePerformance");
+        Console.WriteLine("Motion: continuous roll, pivot, sleep, wake, hover, stage OK");
+    }
+    static void CheckLaugh(object app,Assembly lib){
+        using(var actor=(IDisposable)Activator.CreateInstance(lib.GetType("Lihua.Naiwa",true),true)){
+            Func<string,double> value=k=>(double)Get(actor,k);
+            foreach(int hz in new[]{30,60,120,144}){
+                bool manual=hz==30||hz==120;
+                int h=hz==30?48:hz==60?72:hz==120?96:128;
+                Call(actor,"Reset",-.55);
+                if(manual)Call(actor,"Trigger","laugh");
+                else Set(actor,"forcedIdle","laugh");
+                bool held=false,burst=false;
+                for(int i=0;i<3.3*hz;i++){
+                    Call(actor,"Draw",h,0d,0d,1d/hz,-.55,0d,0d,false,false,"");
+                    tests++;
+                    double t=value("idle");
+                    if(t>1.55&&t<2.17){
+                        Assert(value("cheekAir")>.92&&value("lipSeal")>.99&&value("mouth")==0,"missing held breath");
+                        Assert(value("squint")>.99&&value("lids")>.64,"missing squint");
+                        held=true;
+                    }
+                    if(value("joy")>.01){
+                        Assert(held&&value("lids")>.999,"eyes open or skipped lead-in");
+                        if(value("mouth")>.65)burst=true;
+                    }
+                }
+                Assert(held&&burst&&value("cheekAir")==0,"incomplete laugh");
+                Call(actor,"Reset",-.55);
+                Call(actor,"Trigger","laugh");
+                for(int i=0;i<hz;i++){
+                    bool moving=i>=.65*hz;
+                    Call(actor,"Draw",h,0d,0d,1d/hz,-.55,moving?1d:0d,0d,moving,false,"");
+                    tests++;
+                    Assert(value("joy")==0,"laughed after moving");
+                }
+                Assert(value("cheekAir")==0&&value("lipSeal")==0&&value("squint")==0,"face stuck on interruption");
+            }
+        }
+        double duration=(double)Call(app,"StartPerformance","laugh");
+        Call(app,"RenderPerformance","laugh",730d,1f);
+        object stage=Get(app,"stageNaiwa");
+        Assert((double)Get(stage,"cheekAir")>.9,"stage missed lead-in");
+        Call(app,"RenderPerformance","laugh",duration-3000,1f);
+        Assert((double)Get(stage,"down")>.97&&(double)Get(stage,"lids")==1,"stage missed fall");
+        Call(app,"RenderPerformance","laugh",duration,1f);
+        Assert((double)Get(stage,"down")==0&&(double)Get(stage,"joy")==0,"stage cut short");
+        Call(app,"ReleasePerformance");
+        Console.WriteLine("Laugh: lead-in, eye closure, interruption and recovery OK at 30/60/120/144 Hz");
+    }
     static int tests;
     static string[] acts={"left","right","both","roll","purr","spin","stretch","sleep","wake","load","type","link","resize","blocked"};
     [STAThread] static int Main(string[] args) {
@@ -159,7 +278,7 @@ class Check {
             string path=Path.GetFullPath(args[0]);
             var lib=Assembly.LoadFrom(path);
             var stamp=FileVersionInfo.GetVersionInfo(path);
-            Assert(stamp.ProductName=="奶蛙指针"&&stamp.FileVersion=="1.0.8.0","file metadata");
+            Assert(stamp.ProductName=="奶蛙指针"&&stamp.FileVersion=="1.0.11.0","file metadata");
             var type=lib.GetType("Lihua.Cat",true);
 
             using(var app=(IDisposable)Activator.CreateInstance(type,F,null,new object[]{true},null)) {
@@ -185,6 +304,8 @@ class Check {
                 var groups=(Array)Call(app,"Commands");
                 CheckMenu(app,lib,groups);
                 CheckStore(app,lib,groups);
+                CheckMotion(app,lib);
+                CheckLaugh(app,lib);
                 var greeting=groups.GetValue(0);
                 var laugh=((Array)Get(greeting,"Children")).GetValue(0);
                 Assert((string)Get(laugh,"Title")=="捧腹大笑"&&Get(laugh,"Command")==Get(app,"laughItem"),"menu command");
@@ -200,6 +321,52 @@ class Check {
                 };
                 frame(center,"",false,false);
 
+                // A button press is not a menu wave. The projected palm must
+                // touch the original screen point even with the fan disabled.
+                foreach(bool right in new[]{false,true}){
+                    Set(app,"clickFeedback",!right);
+                    if(right)Call(app,"AuxiliaryPress",center,now,true);
+                    else Call(app,"BeginPress",center,now);
+                    bool contact=false;
+                    for(int step=0;step<35;step++){
+                        frame(center,"",step==0&&!right,false);
+                        if(!(bool)Get(renderer,"Slapping")||(double)Get(renderer,"TapApproach")<1||
+                           (double)Get(renderer,"TapRelease")>0)continue;
+                        Assert((string)Get(app,"lastClip")=="slap","wrong gesture on press");
+                        var anchor=(Point)Get(app,"impactPet");
+                        double dx=anchor.X+(double)Get(renderer,"PalmX")-center.X;
+                        double dy=anchor.Y+(double)Get(renderer,"PalmY")-center.Y;
+                        Assert(dx*dx+dy*dy<.51,"palm missed click");
+                        contact=true;
+                    }
+                    Assert(contact&&!(bool)Get(renderer,"Slapping"),"tap did not land or finish");
+                }
+                Set(app,"clickFeedback",true);
+                Call(app,"BeginPress",center,now);
+                Call(app,"EndDrag",now+5,new Point(center.X+22,center.Y));
+                frame(center,"",false,false);
+                Assert(!(bool)Get(renderer,"Slapping")&&!(bool)Get(app,"tapQueued"),"short drag replayed a tap");
+                Set(app,"initial",true);
+                int impacts=0;
+                bool touching=false;
+                for(int k=0;k<68;k++){
+                    if(k==0||k==9){
+                        Call(app,"BeginPress",center,now);
+                        Call(app,"EndDrag",now+1,center);
+                    }
+                    frame(k<2?center:new Point(center.X+6,center.Y),"",false,false);
+                    bool landed=(bool)Get(renderer,"Slapping")&&(double)Get(renderer,"TapApproach")==1&&
+                        (double)Get(renderer,"TapRelease")==0;
+                    if(landed&&!touching){
+                        var origin=(Point)Get(app,"impactPet");
+                        double dx=origin.X+(double)Get(renderer,"PalmX")-center.X;
+                        double dy=origin.Y+(double)Get(renderer,"PalmY")-center.Y;
+                        Assert(dx*dx+dy*dy<.51,"target drift after release");
+                        impacts++;
+                    }
+                    touching=landed;
+                }
+                Assert(impacts==2,"initial or queued tap lost");
                 var actions=((ToolStripMenuItem)Get(app,"tricks")).DropDownItems;
                 Assert(actions.Count==acts.Length,"action count");
                 for(int i=0;i<acts.Length;i++){

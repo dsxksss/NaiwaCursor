@@ -122,7 +122,8 @@ namespace Lihua {
                 ClearClickFeedback();action="";return;
             }
             MarkClick(pt,now);
-            Play(right?"right":"both",false);
+            if(right)RequestTap(pt,now,true);
+            else Play("both",false);
         }
         void DrawClickFeedback(double now){
             if(!impactActive)return;

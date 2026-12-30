@@ -8,8 +8,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("奶蛙指针")]
 [assembly: AssemblyProduct("奶蛙指针")]
 [assembly: AssemblyDescription("奶蛙指针 · 桌面指针伴侣")]
-[assembly: AssemblyVersion("1.0.8.0")]
-[assembly: AssemblyFileVersion("1.0.8.0")]
+[assembly: AssemblyVersion("1.0.11.0")]
+[assembly: AssemblyFileVersion("1.0.11.0")]
 
 namespace Lihua {
     sealed partial class Cat : ApplicationContext {
@@ -29,7 +29,7 @@ namespace Lihua {
         bool editing,stayOnTab;
         Point onFocus;
         double wheelAccum;
-        void HideAll(){ClearClickFeedback();layer.Hide();dot.Hide();}
+        void HideAll(){ResetTap();ClearClickFeedback();layer.Hide();dot.Hide();}
         void BeginPress(Point pt,double now){
             clickAt=now;clickPoint=pt;
             bool blocked=scene=="resize"||scene=="blocked";
@@ -42,6 +42,7 @@ namespace Lihua {
             selecting=blocked||selection.TextPress;
             MarkClick(pt,now);
             if(selecting)action="";
+            else RequestTap(pt,now,false);
         }
         void EndDrag(double now,Point pt){
             // Raw button-up can precede the next frame even for a real drag.
@@ -49,7 +50,10 @@ namespace Lihua {
                 focus.WatchDrag(clickPoint,pt,true);
             selection.Release(pt,now,dpi);
             if(focus!=null&&clickAt>0)focus.ReleasePress(pt,overText,drag||selection.Active);
-            if(clickAt>0&&(selection.Active||drag||Length(pt.X-clickPoint.X,pt.Y-clickPoint.Y)>3*dpi))ClearClickFeedback();
+            if(clickAt>0&&(selection.Active||drag||Length(pt.X-clickPoint.X,pt.Y-clickPoint.Y)>3*dpi)){
+                ClearClickFeedback();
+                tapQueued=false;naiwa.CancelSlap();
+            }
             drag=selecting=false;clickAt=0;
         }
         readonly Stopwatch watch=Stopwatch.StartNew();
@@ -60,6 +64,9 @@ namespace Lihua {
         bool hidePointer,scenes=true,selecting,overText;
         bool TextAtPress {get{return overText||(editing&&field!=null&&field.Bounds.Contains(clickPoint));}}
         string scene="";
+        Point hoverAnchor;
+        double hoverSince;
+        bool hoverPending,hoverPlaying;
         void SetPointerMode(){
             if(probe)return;
             if(!hidePointer||paused||closing)pointers.Dispose();
@@ -192,7 +199,7 @@ namespace Lihua {
             hidePointerItem=Item(items,"隐藏原指针（启用自绘指针）",delegate{
                 hidePointer=!hidePointer;SetPointerMode();Save();
             });
-            sceneItem=Item(items,"链接、窗口等互动",delegate{scenes=!scenes;scene="";Save();});
+            sceneItem=Item(items,"链接、窗口等互动",delegate{scenes=!scenes;CancelHover();scene="";Save();});
             AddColors(items);
             wheelItem=Item(items,"滚轮打滚",delegate{wheels=!wheels;Save();});
             shakesItem=Item(items,"晃动互动",delegate{shakes=!shakes;Save();});
@@ -254,24 +261,27 @@ namespace Lihua {
             action=name;clock.Rate=FrameClock.DisplayRate;
         }
         void Input(int flags,int wheel){
+            // WM_INPUT may be processed after the cursor has already moved.
+            // GetMessagePos is signed on monitors left or above the primary.
+            int packed=Native.GetMessagePos();
+            Point at=new Point(unchecked((short)packed),packed>>16);
             // A tray activation can be denied foreground focus. Also dismiss
             // on a real outside press in that case, without eating that press.
             if(DialOpen){
-                if((flags&21)!=0&&!dial.View.Closing&&Native.WindowFromPoint(Cursor.Position)!=dial.Handle)dial.Cancel();
+                if((flags&21)!=0&&!dial.View.Closing&&Native.WindowFromPoint(at)!=dial.Handle)dial.Cancel();
                 return;
             }
             if(closureOrHidden())return;
             double now=Now;
-            if((flags&2)!=0)EndDrag(now,Cursor.Position);
+            if((flags&2)!=0)EndDrag(now,at);
             if((flags&21)!=0&&!drag&&!selecting){
                 var cursor=new Native.CursorInfo {Size=System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.CursorInfo))};
                 if(Native.GetCursorInfo(ref cursor))SetScene(PointerMode.Scene(pointers.Role(cursor.Cursor)),now);
             }
             if((flags&1)!=0&&clickAt==0){
-                BeginPress(Cursor.Position,now);
-                if(!selecting)Play("left",false);
+                BeginPress(at,now);
             }
-            else if((flags&20)!=0)AuxiliaryPress(Cursor.Position,now,(flags&4)!=0);
+            else if((flags&20)!=0)AuxiliaryPress(at,now,(flags&4)!=0);
             else if(wheels&&!selection.Active&&(flags&0x400)!=0){wheelAccum-=wheel;clock.Rate=FrameClock.DisplayRate;}
         }
         bool closureOrHidden(){return closing||paused||menu.Visible||DialOpen;}
@@ -371,14 +381,37 @@ namespace Lihua {
             Track(pt,now,kind=="load");
         }
         void SetScene(string kind,double now){
-            // Hover alone is insufficient. Wait for a selection or edit focus.
+            // Hit testing and text selection need the native cursor role
+            // immediately. Only the associated animation waits for a dwell.
             overText=kind=="text";
             if(overText)kind="";
             if(kind==scene)return;
-            if(action==scene)action="";
+            CancelHover();
             scene=kind;
-            if(kind=="link"&&naiwa!=null&&(naiwa.Name=="laugh"||naiwa.Name=="sad"))return;
-            if(scenes&&kind!=""&&kind!="load"&&action=="")action=kind;
+            if(!scenes||kind==""||kind=="load")return;
+            if(kind=="link"&&(naiwa.Name=="laugh"||naiwa.Name=="sad"))return;
+            hoverAnchor=lastPointer;hoverSince=now;hoverPending=true;
+        }
+        void CancelHover(){
+            if(hoverPlaying)naiwa.Hover("");
+            hoverPlaying=hoverPending=false;
+        }
+        void UpdateHover(Point pt,double now,bool blocked){
+            if(!hoverPending&&!hoverPlaying)return;
+            if(blocked||!scenes||scene==""||hiddenPointer||selecting||naiwa.Slapping){
+                CancelHover();return;
+            }
+            if(!hoverPending)return;
+            if(Length(pt.X-hoverAnchor.X,pt.Y-hoverAnchor.Y)>5*dpi){
+                hoverAnchor=pt;hoverSince=now;
+            }
+            if(now-hoverSince<105)return;
+            // One performance per visit. Do not replace a manual performance
+            // if the cursor changes shape underneath a stationary pointer.
+            hoverPending=false;
+            if(lastClip!=""&&lastClip!="idle"&&lastClip!="walk"&&lastClip!="run")return;
+            naiwa.Hover(scene);
+            hoverPlaying=true;
         }
         static P3 Ground(double x,double y,double scale){return new P3(x/scale,0,y/(scale*FollowRig.Sin));}
         void Capture(Point pt,double now){
@@ -415,7 +448,7 @@ namespace Lihua {
                 sampled=activityAnchor=pt;
                 P3 target=Ground(cursor.X,cursor.Y,scale);
                 follow.Reset(target,-Math.PI/4,now);
-                naiwa.Reset(follow.Yaw);
+                lunge=fromLunge=recoil=new V();naiwa.Reset(follow.Yaw);
                 follow.Sample(target,now,scale);
             }
             if(focus==null)selection.Update(pt,now,dpi,Rectangle.Empty);
@@ -454,7 +487,9 @@ namespace Lihua {
             busy=busy&&scenes&&!selection.Active;
             bool moved=Length(pt.X-activityAnchor.X,pt.Y-activityAnchor.Y)>2*dpi;
             if(moved)activityAnchor=pt;
-            bool active=moved||drag||clickAt>0||editing||reading.Active||selection.Active||busy;
+            bool active=moved||drag||clickAt>0||tapQueued||editing||reading.Active||selection.Active||busy;
+            UpdateHover(pt,now,drag||clickAt>0||tapQueued||editing||reading.Active||
+                        selection.Active||busy||action!=""||wheelAccum!=0);
             if(action!=""){naiwa.Trigger(action);action="";}
             if(wheelAccum!=0){naiwa.Scroll(wheelAccum);wheelAccum=0;}
             string shake=gesture.Sample(pt.X/dpi,pt.Y/dpi,now,!shakes||drag||selecting||reading.Active||scene!="",naiwa.Name);
@@ -468,9 +503,11 @@ namespace Lihua {
             double dx=first?0:drawX-previousX,dy=first?0:drawY-previousY;
             previousX=drawX;previousY=drawY;
             bool avoiding=reading.Active||selection.Active;
-            bool aside=!drag&&!reading.Returning&&!overText&&follow.Aim.Sidestep;
+            PrepareTap(pt,now,drawX,drawY,h,drag||busy||avoiding);
+            bool aside=!drag&&!reading.Returning&&!overText&&!naiwa.Slapping&&!tapQueued&&follow.Aim.Sidestep;
             naiwaTile=naiwa.Draw(h,drawX-px,drawY-py,dt,follow.Yaw,dx,dy,active,drag,
                 avoiding?"avoid":busy?"load":aside?"aside":"");
+            PlaceTap(ref px,ref py,dt);
             lastClip=naiwa.Name;
             impactPet=new Point(px,py);impactPetHeight=h;
             DrawClickFeedback(now);
