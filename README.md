@@ -1,4 +1,4 @@
-[![奶蛙指针 · 点击观看 43 秒介绍短片](docs/cover.png)](https://dsxksss.github.io/NaiwaCursor/#squad)
+[![奶蛙指针 · 点击观看 44 秒介绍短片](docs/cover.png)](https://dsxksss.github.io/NaiwaCursor/#squad)
 
 # 奶蛙指针
 
@@ -6,7 +6,7 @@
 
 **[国内下载 · 无需登录](https://129.211.5.5:8753/naiwa/)** · [国内直下 Windows EXE](https://129.211.5.5:8753/naiwa/latest/NaiwaCursor.exe) · [GitHub 备用下载](https://github.com/dsxksss/NaiwaCursor/releases/download/v1.0.12/NaiwaCursor.exe)
 
-[看 43 秒介绍短片](https://dsxksss.github.io/NaiwaCursor/#squad) · [网页试玩](https://dsxksss.github.io/NaiwaCursor/) · [下载高清 MP4](https://github.com/dsxksss/NaiwaCursor/releases/download/v1.0.12/Naiwa-Intro.mp4)
+[看 44 秒介绍短片](https://dsxksss.github.io/NaiwaCursor/#squad) · [网页试玩](https://dsxksss.github.io/NaiwaCursor/) · [下载高清 MP4](https://github.com/dsxksss/NaiwaCursor/releases/download/v1.0.12/Naiwa-Intro.mp4?v=3c6bcac6)
 
 **v1.0.12 支持免安装更新。** 如果正在用 v1.0.11 或更早版本，先从托盘退出，下载新版放回原目录，沿用原文件名，再双击启动。以后发现新版本时，点击通知即可查看改动，确认后自动下载并重启。
 
