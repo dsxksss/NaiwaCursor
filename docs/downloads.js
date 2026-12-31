@@ -2,55 +2,44 @@
   'use strict';
   const label = document.getElementById('github-downloads');
   const number = label.querySelector('strong');
-  const key = 'NaiwaCursor:release-downloads:1';
-  const endpoint = 'https://api.github.com/repos/dsxksss/NaiwaCursor/releases';
+  // This is already the sum of both sources. Never add client-side GitHub
+  // counts or reuse the old GitHub-only cache.
+  const key = 'NaiwaCursor:exe-downloads:2';
+  const endpoint = 'https://129.211.5.5:8753/naiwa/downloads.json';
+  const format = t => new Date(t * 1000).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
+  let last = 0;
 
-  function display({ count, time }) {
-    number.textContent = count.toLocaleString('zh-CN');
-    label.title = 'GitHub 正式版程序下载次数，不含国内站。更新于 ' + new Date(time).toLocaleString('zh-CN');
+  function show(data) {
+    if (!data || data.schema !== 1 || !Number.isSafeInteger(data.total) || data.total < 0 ||
+        ![data.domesticSince, data.githubAt, data.updated].every(t => Number.isSafeInteger(t) && t > 0) ||
+        data.updated > 8640000000000 || data.updated < Math.max(last, data.githubAt, data.domesticSince)) return false;
+    last = data.updated;
+    number.textContent = data.total.toLocaleString('zh-CN');
+    label.title = 'GitHub 与国内站所有版本的 EXE 下载次数。国内站自 ' + format(data.domesticSince) +
+      ' 起统计。更新于 ' + format(data.updated) + (data.updated - data.githubAt > 600 ?
+        '，其中 GitHub 数据截至 ' + format(data.githubAt) : '') + '（北京时间）';
+    return true;
   }
 
-  // Only cache completed totals. Rate limits or a failed later page must not
-  // replace a valid count with zero or a partial sum.
   async function refresh() {
     try {
       const cached = JSON.parse(localStorage.getItem(key));
-      if (cached && Number.isSafeInteger(cached.count) && cached.count >= 0 &&
-          Number.isSafeInteger(cached.time) && cached.time > 0 && cached.time <= Date.now()) {
-        display(cached);
-        if (Date.now() - cached.time < 5 * 60 * 1000) return;
+      if (show(cached)) {
+        const age = Date.now() - cached.updated * 1000;
+        if (age >= 0 && age < 60000) return;
       }
-    } catch { /* Storage is optional. */ }
+    } catch { /* Private browsing may block local storage. */ }
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     try {
-      const seen = new Set();
-      let count = 0;
-      for (let page = 1; ; page++) {
-        const response = await fetch(endpoint + '?per_page=100&page=' + page, {
-          signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer'
-        });
-        if (!response.ok) return;
-        const releases = await response.json();
-        if (!Array.isArray(releases)) return;
-        for (const release of releases) {
-          if (release.draft || release.prerelease) continue;
-          for (const asset of release.assets) {
-            if (asset.name !== 'NaiwaCursor.exe' || asset.state !== 'uploaded') continue;
-            if (!Number.isSafeInteger(asset.id) || !Number.isSafeInteger(asset.download_count) ||
-                asset.download_count < 0 || seen.has(asset.id)) return;
-            seen.add(asset.id);
-            count += asset.download_count;
-          }
-        }
-        if (releases.length < 100) break;
-      }
-      if (!seen.size || !Number.isSafeInteger(count)) return;
-      const result = { count, time: Date.now() };
-      display(result);
-      localStorage.setItem(key, JSON.stringify(result));
-    } catch { /* Keep the last verified count if GitHub or storage is unavailable. */ }
+      const response = await fetch(endpoint, {
+        signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer'
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      if (show(data)) localStorage.setItem(key, JSON.stringify(data));
+    } catch { /* Keep the last full total or the dated snapshot in the HTML. */ }
     finally { clearTimeout(timer); }
   }
   refresh();
